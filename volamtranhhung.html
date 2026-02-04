@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Võ Lâm Tranh Hùng - Siêu Cấp HTML5</title>
+    <style>
+        :root { --gold: #ffd700; --dark: #0a0a0a; --red: #ff4444; }
+        body, html { margin: 0; padding: 0; overflow: hidden; background: #000; font-family: 'Tahoma', sans-serif; user-select: none; }
+        canvas { display: block; touch-action: none; }
+        
+        /* GIAO DIỆN CHUNG */
+        .overlay { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 1000; color: white; background: rgba(0,0,0,0.9); }
+        .btn { padding: 12px 24px; background: #8b0000; border: 2px solid var(--gold); color: white; font-weight: bold; cursor: pointer; margin: 10px; border-radius: 5px; }
+        input { padding: 12px; margin: 5px; width: 250px; border-radius: 5px; border: none; }
+
+        /* MÔN PHÁI */
+        .sect-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 20px; }
+        .sect-item { border: 1px solid #555; padding: 15px; text-align: center; cursor: pointer; }
+        .sect-item.locked { opacity: 0.3; background: #222; cursor: not-allowed; }
+        .sect-item.active { border-color: var(--gold); background: rgba(255,215,0,0.1); }
+
+        /* HUD GAME */
+        #hud { position: fixed; inset: 0; pointer-events: none; display: none; }
+        #top-info { position: absolute; top: 10px; left: 10px; background: rgba(0,0,0,0.6); padding: 10px; border: 1px solid var(--gold); color: var(--gold); pointer-events: auto; }
+        #mini-map { position: absolute; top: 10px; right: 10px; width: 120px; height: 120px; border: 2px solid #fff; background: rgba(0,0,0,0.5); }
+        
+        /* JOYSTICK & SKILLS */
+        #joy-base { position: absolute; bottom: 40px; left: 40px; width: 130px; height: 130px; background: rgba(255,255,255,0.1); border-radius: 50%; pointer-events: auto; }
+        #joy-stick { width: 50px; height: 50px; background: var(--gold); border-radius: 50%; position: absolute; top: 40px; left: 40px; opacity: 0.7; }
+        
+        .skill-group { position: absolute; bottom: 20px; right: 20px; pointer-events: auto; }
+        .btn-s { width: 65px; height: 65px; border-radius: 50%; background: rgba(0,0,0,0.8); border: 2px solid var(--gold); color: white; margin: 5px; font-size: 10px; font-weight: bold; display: inline-flex; align-items: center; justify-content: center; vertical-align: bottom; }
+        #atk-main { width: 95px; height: 95px; background: #600; font-size: 16px; border-width: 4px; }
+
+        /* HÀNH TRANG & CỬA HÀNG */
+        #inventory-ui { position: fixed; inset: 40px; background: rgba(10,10,10,0.95); border: 3px solid var(--gold); display: none; z-index: 2000; pointer-events: auto; padding: 20px; color: white; }
+        .inv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 10px; }
+        .item-slot { border: 1px solid #444; padding: 10px; text-align: center; font-size: 11px; }
+
+        #dungeon-notice { position: fixed; top: 20%; width: 100%; text-align: center; color: red; font-size: 30px; font-weight: bold; display: none; }
+    </style>
+</head>
+<body>
+
+<div id="auth-screen" class="overlay">
+    <h1 style="color: var(--gold);">VÕ LÂM TRANH HÙNG</h1>
+    <div id="auth-form">
+        <input type="text" id="user-input" placeholder="Tên đăng nhập (admin)">
+        <input type="password" id="pass-input" placeholder="Mật khẩu (Pvmt123)">
+        <br>
+        <button class="btn" onclick="app.login()">ĐĂNG NHẬP</button>
+        <button class="btn" onclick="app.register()" style="background:#444">ĐĂNG KÝ</button>
+    </div>
+</div>
+
+<div id="sect-screen" class="overlay" style="display:none">
+    <h2>BÁI NHẬP MÔN PHÁI</h2>
+    <div class="sect-list" id="sect-list"></div>
+    <button class="btn" onclick="app.enterWorld()">XÁC NHẬN NHẬP MÔN</button>
+</div>
+
+<div id="hud">
+    <div id="top-info">
+        <b id="p-name-ui">Admin</b> - <span id="p-sect-ui">Vô môn phái</span><br>
+        Cấp: <span id="p-lv-ui">1</span> | Vàng: <span id="p-gold-ui">0</span><br>
+        HP: <progress id="p-hp-bar" value="100" max="100"></progress>
+        <br><button onclick="app.toggleInv()" style="pointer-events:auto; font-size:10px">HÀNH TRANG / CỬA HÀNG</button>
+    </div>
+    
+    <div id="mini-map"><canvas id="mm-canvas" width="120" height="120"></canvas></div>
+    
+    <div id="joy-base"><div id="joy-stick"></div></div>
+    
+    <div class="skill-group">
+        <div class="btn-s" id="sk1" onclick="app.cast(0)">KỸ 1</div>
+        <div class="btn-s" id="sk2" onclick="app.cast(1)">KỸ 2</div>
+        <div class="btn-s" id="sk3" onclick="app.cast(2)">KỸ 3</div>
+        <div class="btn-s" id="atk-main" onclick="app.attack()">ĐÁNH</div>
+    </div>
+</div>
+
+<div id="inventory-ui">
+    <h3>HÀNH TRANG & RÈN ĐÚC</h3>
+    <div class="inv-grid" id="inv-grid"></div>
+    <hr>
+    <h3>CỬA HÀNG KIẾM (NPC)</h3>
+    <div class="inv-grid" id="shop-grid"></div>
+    <button class="btn" onclick="app.toggleInv()">ĐÓNG</button>
+</div>
+
+<div id="dungeon-notice">PHÓ BẢN BẮT ĐẦU!</div>
+
+<canvas id="gameCanvas"></canvas>
+
+<script>
+/**
+ * TOÀN BỘ LOGIC GAME TRONG 1 OBJECT
+ */
+const app = {
+    // 1. DATA CỐ ĐỊNH
+    SECTS: {
+        'Thiếu Lâm': { skills: ['La Hán Quyền', 'Niêm Hoa Chỉ', 'Sư Tử Hống'], color: '#ffd700', type: 'Chính' },
+        'Võ Đang': { skills: ['Thái Cực Kiếm', 'Thiên Địa Vô Cực', 'Bát Quái Trận'], color: '#ffffff', type: 'Chính' },
+        'Nga Mi': { skills: ['Thanh Âm Phạn Xướng', 'Phật Quang Phổ Chiếu', 'Diệu Đế Chỉ'], color: '#ff99cc', type: 'Chính' },
+        'Cái Bang': { skills: ['Đả Cẩu Bổng', 'Kháng Long Hữu Hối', 'Thần Long Bái Vĩ'], color: '#8b4513', type: 'Chính' },
+        'Đường Môn': { skills: ['Bạo Vũ Lê Hoa', 'Nhiếp Hồn Đoạt Mệnh', 'Độc Cổ Trận'], color: '#4b0082', type: 'Chính' },
+        'Ma Giáo': { skills: ['Hấp Tinh Đại Pháp', 'Cửu U Ma Quang', 'Thiên Ma Giải Thể'], color: '#ff0000', type: 'Cao cấp' },
+        'Tiêu Dao': { skills: ['Bắc Minh Thần Công', 'Lăng Ba Vi Bộ', 'Sinh Tử Phù'], color: '#00ffff', type: 'Cao cấp' },
+        'Cổ Mộ': { skills: ['Ngọc Nữ Tâm Kinh', 'Toàn Chân Kiếm Pháp', 'Ám Nhiên Tiêu Hồn'], color: '#e6e6e6', type: 'Cao cấp' }
+    },
+
+    SWORDS: [
+        { id: 0, name: "Kiếm Gỗ", dmg: 5, price: 0, type: 'common' },
+        { id: 1, name: "Kiếm Sắt", dmg: 12, price: 500, type: 'common' },
+        { id: 2, name: "Thanh Cương Kiếm", dmg: 25, price: 2000, type: 'common' },
+        { id: 3, name: "Huyết Ma Kiếm", dmg: 45, price: 8000, type: 'common' },
+        { id: 4, name: "Vô Danh Kiếm", dmg: 70, price: 20000, type: 'common' },
+        { id: 5, name: "Thiếu Lâm Giới Đao", dmg: 100, type: 'sect' },
+        { id: 6, name: "Võ Đang Chân Vũ", dmg: 100, type: 'sect' },
+        { id: 7, name: "Nga Mi Quýnh Ảnh", dmg: 100, type: 'sect' },
+        { id: 8, name: "Cái Bang Đả Cẩu", dmg: 100, type: 'sect' },
+        { id: 9, name: "Đường Môn Ám Kiếm", dmg: 100, type: 'sect' },
+        { id: 10, name: "Ma Giáo Huyết Đao", dmg: 150, type: 'sect' },
+        { id: 11, name: "Tiêu Dao Phi Kiếm", dmg: 150, type: 'sect' },
+        { id: 12, name: "Cổ Mộ Hàn Băng", dmg: 150, type: 'sect' },
+        { id: 13, name: "LONG KHẢI KIẾM", dmg: 500, type: 'god' }, // Siêu hiếm
+        { id: 14, name: "MA THẦN TRẢM", dmg: 550, type: 'god' }    // Siêu hiếm
+    ],
+
+    // 2. TRẠNG THÁI GAME
+    userDB: [{u: "admin", p: "Pvmt123", lv: 1, gold: 100000}],
+    p: {
+        x: 5000, y: 5000, lv: 1, gold: 0, hp: 100, maxHp: 100,
+        sect: null, weapon: null, inv: [0], skills: [],
+        isMoving: false, angle: 0, speed: 1.1, inDungeon: false
+    },
+    worldSize: 15000,
+    enemies: [],
+    npcs: [
+        { x: 5050, y: 5050, name: "NPC Giao Nhiệm Vụ", msg: "Hãy rèn luyện lên lv 50 để mở phái ẩn!" },
+        { x: 5200, y: 5100, name: "Cổng Phó Bản (Lv 10)", isPortal: true }
+    ],
+    joy: { active: false, dx: 0, dy: 0 },
+    effects: [],
+
+    // 3. KHỞI TẠO
+    init() {
+        this.canvas = document.getElementById('gameCanvas');
+        this.ctx = this.canvas.getContext('2d');
+        this.p.weapon = this.SWORDS[0];
+        window.addEventListener('resize', () => this.resize());
+        this.resize();
+        this.renderSectList();
+        this.spawnEnemies();
+    },
+
+    resize() {
+        this.canvas.width = window.innerWidth;
+        this.canvas.height = window.innerHeight;
+    },
+
+    // 4. HỆ THỐNG TÀI KHOẢN
+    login() {
+        const u = document.getElementById('user-input').value;
+        const p = document.getElementById('pass-input').value;
+        const found = this.userDB.find(x => x.u === u && x.p === p);
+        if(found) {
+            this.p.name = u; this.p.lv = found.lv; this.p.gold = found.gold;
+            document.getElementById('auth-screen').style.display = 'none';
+            document.getElementById('sect-screen').style.display = 'flex';
+        } else alert("Sai tài khoản!");
+    },
+
+    renderSectList() {
+        const container = document.getElementById('sect-list');
+        container.innerHTML = '';
+        Object.keys(this.SECTS).forEach(name => {
+            const s = this.SECTS[name];
+            const isLocked = s.type === 'Cao cấp' && this.p.lv < 50;
+            container.innerHTML += `
+                <div class="sect-item ${isLocked ? 'locked' : ''}" onclick="app.selectSect('${name}', ${isLocked})">
+                    <b>${name}</b><br><small>${s.type}</small>
+                </div>`;
+        });
+    },
+
+    selectSect(name, locked) {
+        if(locked) return alert("Cần Lv 50 mới có thể gia nhập!");
+        this.p.sect = name;
+        this.p.skills = this.SECTS[name].skills;
+        document.querySelectorAll('.sect-item').forEach(el => el.classList.remove('active'));
+        event.currentTarget.classList.add('active');
+    },
+
+    enterWorld() {
+        if(!this.p.sect) return alert("Hãy chọn môn phái!");
+        document.getElementById('sect-screen').style.display = 'none';
+        document.getElementById('hud').style.display = 'block';
+        document.getElementById('p-name-ui').innerText = this.p.name;
+        document.getElementById('p-sect-ui').innerText = this.p.sect;
+        this.p.weapon = this.SWORDS.find(s => s.name.includes(this.p.sect)) || this.SWORDS[0];
+        this.updateHUD();
+        this.loop();
+    },
+
+    // 5. VÒNG LẶP GAME & VẼ
+    spawnEnemies() {
+        for(let i=0; i<100; i++) {
+            this.enemies.push({
+                x: Math.random() * this.worldSize,
+                y: Math.random() * this.worldSize,
+                hp: 50 + (this.p.lv * 10),
+                maxHp: 50 + (this.p.lv * 10),
+                type: 'mob',
+                name: "Kẻ Cản Đường"
+            });
+        }
+    },
+
+    drawStickman(ctx, x, y, color, move, hasWeapon, name, hp, maxHp) {
+        const anim = move ? Math.sin(Date.now()/120)*10 : 0;
+        ctx.strokeStyle = color; ctx.lineWidth = 3;
+        // Head
+        ctx.beginPath(); ctx.arc(x, y-35, 9, 0, Math.PI*2); ctx.stroke();
+        // Body
+        ctx.beginPath(); ctx.moveTo(x, y-26); ctx.lineTo(x, y-5); ctx.stroke();
+        // Arms
+        ctx.beginPath(); ctx.moveTo(x, y-22); ctx.lineTo(x-18, y-15+anim); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x, y-22); ctx.lineTo(x+18, y-15-anim); ctx.stroke();
+        // Legs
+        ctx.beginPath(); ctx.moveTo(x, y-5); ctx.lineTo(x-12-anim/2, y+10); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x, y-5); ctx.lineTo(x+12+anim/2, y+10); ctx.stroke();
+        // Sword
+        if(hasWeapon) {
+            ctx.strokeStyle = "silver"; ctx.lineWidth = 4;
+            ctx.beginPath(); ctx.moveTo(x+18, y-15-anim); ctx.lineTo(x+40, y-35-anim); ctx.stroke();
+        }
+        // UI trên đầu
+        ctx.fillStyle = "white"; ctx.font = "bold 12px Arial"; ctx.textAlign="center";
+        ctx.fillText(name, x, y-55);
+        if(hp !== undefined) {
+            ctx.fillStyle = "red"; ctx.fillRect(x-20, y-50, 40, 4);
+            ctx.fillStyle = "lime"; ctx.fillRect(x-20, y-50, (hp/maxHp)*40, 4);
+        }
+    },
+
+    update() {
+        if(this.joy.active) {
+            this.p.x += this.joy.dx * this.p.speed;
+            this.p.y += this.joy.dy * this.p.speed;
+            this.p.isMoving = true;
+        } else { this.p.isMoving = false; }
+
+        // Va chạm & Phó bản
+        if(!this.p.inDungeon) {
+            const distToPortal = Math.hypot(this.p.x - 5200, this.p.y - 5100);
+            if(distToPortal < 50) this.enterDungeon();
+        }
+
+        // Logic quái vật
+        this.enemies.forEach(en => {
+            const d = Math.hypot(en.x - this.p.x, en.y - this.p.y);
+            if(d < 200) { // Quái đuổi theo
+                en.x += (this.p.x - en.x) * 0.01;
+                en.y += (this.p.y - en.y) * 0.01;
+            }
+        });
+    },
+
+    draw() {
+        this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+        this.ctx.fillStyle = this.p.inDungeon ? "#220000" : "#1a3310";
+        this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+
+        this.ctx.save();
+        this.ctx.translate(this.canvas.width/2 - this.p.x, this.canvas.height/2 - this.p.y);
+
+        // Vẽ NPC
+        this.npcs.forEach(n => {
+            this.drawStickman(this.ctx, n.x, n.y, "cyan", false, false, n.name);
+        });
+
+        // Vẽ Quái
+        this.enemies.forEach(en => {
+            this.drawStickman(this.ctx, en.x, en.y, "red", true, false, en.name, en.hp, en.maxHp);
+        });
+
+        // Vẽ Hiệu ứng
+        this.effects.forEach((ef, i) => {
+            this.ctx.fillStyle = ef.c; this.ctx.beginPath();
+            this.ctx.arc(ef.x, ef.y, ef.r, 0, 7); this.ctx.fill();
+            ef.x += ef.vx; ef.y += ef.vy; ef.life--;
+            if(ef.life <= 0) this.effects.splice(i, 1);
+        });
+
+        this.ctx.restore();
+
+        // Vẽ Player
+        this.drawStickman(this.ctx, this.canvas.width/2, this.canvas.height/2, this.SECTS[this.p.sect].color, this.p.isMoving, true, this.p.name);
+        
+        this.updateMinimap();
+    },
+
+    loop() {
+        this.update();
+        this.draw();
+        requestAnimationFrame(() => this.loop());
+    },
+
+    // 6. HỆ THỐNG CHIẾN ĐẤU & KỸ NĂNG
+    cast(idx) {
+        const skillName = this.p.skills[idx];
+        this.createEffect(this.p.x, this.p.y, this.SECTS[this.p.sect].color);
+        this.enemies.forEach((en, i) => {
+            if(Math.hypot(en.x - this.p.x, en.y - this.p.y) < 200) {
+                en.hp -= (20 + this.p.weapon.dmg);
+                if(en.hp <= 0) {
+                    this.enemies.splice(i, 1);
+                    this.p.gold += 50; this.p.lv += 1;
+                    this.updateHUD();
+                }
+            }
+        });
+    },
+
+    attack() {
+        this.createEffect(this.p.x + 30, this.p.y, "white");
+        this.enemies.forEach((en, i) => {
+            if(Math.hypot(en.x - this.p.x, en.y - this.p.y) < 80) {
+                en.hp -= (10 + this.p.weapon.dmg);
+                if(en.hp <= 0) {
+                    this.enemies.splice(i, 1);
+                    this.p.gold += 20; this.p.lv += 0.5;
+                    this.updateHUD();
+                }
+            }
+        });
+    },
+
+    createEffect(x, y, color) {
+        for(let i=0; i<15; i++) {
+            this.effects.push({
+                x, y, vx: (Math.random()-0.5)*15, vy: (Math.random()-0.5)*15,
+                r: 4, life: 20, c: color
+            });
+        }
+    },
+
+    enterDungeon() {
+        this.p.inDungeon = true;
+        document.getElementById('dungeon-notice').style.display = 'block';
+        setTimeout(() => document.getElementById('dungeon-notice').style.display = 'none', 2000);
+        this.p.x = 20000; this.p.y = 20000; // Khu vực biệt lập
+        this.enemies = [{ x: 20100, y: 20100, hp: 1000, maxHp: 1000, name: "TRÙM PHÓ BẢN", type: 'boss' }];
+    },
+
+    // 7. HUD & INVENTORY
+    updateHUD() {
+        document.getElementById('p-lv-ui').innerText = Math.floor(this.p.lv);
+        document.getElementById('p-gold-ui').innerText = this.p.gold;
+        document.getElementById('p-hp-bar').value = this.p.hp;
+        if(this.p.lv >= 50) this.renderSectList(); // Cập nhật danh sách phái ẩn
+    },
+
+    updateMinimap() {
+        const mmCtx = document.getElementById('mm-canvas').getContext('2d');
+        mmCtx.fillStyle = "#000"; mmCtx.fillRect(0,0,120,120);
+        mmCtx.fillStyle = "lime"; mmCtx.fillRect((this.p.x/this.worldSize)*120, (this.p.y/this.worldSize)*120, 5, 5);
+    },
+
+    toggleInv() {
+        const ui = document.getElementById('inventory-ui');
+        ui.style.display = ui.style.display === 'none' ? 'block' : 'none';
+        
+        const shop = document.getElementById('shop-grid');
+        shop.innerHTML = '';
+        this.SWORDS.filter(s => s.price > 0).forEach(s => {
+            shop.innerHTML += `<div class="item-slot">${s.name}<br>${s.price} vàng<br><button onclick="app.buy(${s.id})" style="font-size:9px">MUA</button></div>`;
+        });
+
+        const inv = document.getElementById('inv-grid');
+        inv.innerHTML = `Đang cầm: <b>${this.p.weapon.name}</b> (+${this.p.weapon.dmg} Dame)<br>`;
+    },
+
+    buy(id) {
+        const item = this.SWORDS[id];
+        if(this.p.gold >= item.price) {
+            this.p.gold -= item.price;
+            this.p.weapon = item;
+            alert("Đã trang bị " + item.name);
+            this.updateHUD();
+            this.toggleInv();
+        } else alert("Không đủ tiền!");
+    }
+};
+
+// Khởi tạo Joystick
+const jBase = document.getElementById('joy-base');
+const jStick = document.getElementById('joy-stick');
+jBase.addEventListener('touchstart', (e) => { app.joy.active = true; });
+window.addEventListener('touchmove', (e) => {
+    if(!app.joy.active) return;
+    const t = e.touches[0];
+    const r = jBase.getBoundingClientRect();
+    const cx = r.left + 65, cy = r.top + 65;
+    let dx = t.clientX - cx, dy = t.clientY - cy;
+    const dist = Math.min(50, Math.hypot(dx, dy));
+    const angle = Math.atan2(dy, dx);
+    app.joy.dx = Math.cos(angle) * (dist/50) * 3;
+    app.joy.dy = Math.sin(angle) * (dist/50) * 3;
+    jStick.style.transform = `translate(${Math.cos(angle)*dist}px, ${Math.sin(angle)*dist}px)`;
+});
+window.addEventListener('touchend', () => {
+    app.joy.active = false;
+    jStick.style.transform = `translate(0,0)`;
+    app.joy.dx = 0; app.joy.dy = 0;
+});
+
+app.init();
+</script>
+</body>
+  </html>
+  
